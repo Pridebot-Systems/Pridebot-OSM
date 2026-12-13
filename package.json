@@ -1,10 +1,10 @@
 {
-  "name": "bot-example",
+  "name": "pridebot-osm",
   "version": "1.0.0",
   "main": "src/index.ts",
   "type": "module",
   "scripts": {
-    "build": "npm run compileProto",
+    "build": "npm run compileProto && prisma generate",
     "start": "npm run build && tsx src/index.ts",
     "dev": "npm run build && tsx --watch src/index.ts",
     "compileProto": "node scripts/compileProto.js",

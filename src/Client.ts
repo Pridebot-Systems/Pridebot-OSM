@@ -19,6 +19,7 @@ export type ClientOptions = {
   token: string;
   reconnectInterval: number;
   heartbeatInterval: number;
+  requestTimeout: number;
   clientOptions: {
     appVersion: string;
     deviceType: string;
@@ -47,6 +48,7 @@ export class Client extends EventEmitter<ClientEvents> {
   reconnectTimer: NodeJS.Timeout | null;
   heartbeatTimer: NodeJS.Timeout | null;
   requestId: number;
+  stopped: boolean;
   pendingRequests: Map<
     number,
     {
@@ -83,6 +85,7 @@ export class Client extends EventEmitter<ClientEvents> {
       serverUrl: options.serverUrl || "wss://ws-0.osmium.chat",
       reconnectInterval: options.reconnectInterval || 5000,
       heartbeatInterval: options.heartbeatInterval || 30000,
+      requestTimeout: options.requestTimeout || 15000,
       debug: options.debug || false,
       clientOptions: options.clientOptions,
       ...options,
@@ -93,6 +96,7 @@ export class Client extends EventEmitter<ClientEvents> {
     this.reconnectTimer = null;
     this.heartbeatTimer = null;
     this.requestId = 1;
+    this.stopped = false;
     this.pendingRequests = new Map();
 
     this.user = null;
@@ -103,13 +107,22 @@ export class Client extends EventEmitter<ClientEvents> {
   async connect() {
     try {
       console.debug(`Connecting to ${this.options.serverUrl}...`);
+      this.stopped = false;
+
+      if (this.ws) {
+        this.ws.removeAllListeners();
+        this.ws.terminate();
+      }
 
       this.ws = new WebSocket(this.options.serverUrl);
       this.ws.binaryType = "arraybuffer";
 
       this.ws.on("open", () => {
         this.emit("connected");
-        this.initialize();
+        this.initialize().catch((error) => {
+          console.error("Failed to initialize, reconnecting:", error);
+          this.ws?.close();
+        });
       });
 
       this.ws.on("message", (data) => {
@@ -124,7 +137,7 @@ export class Client extends EventEmitter<ClientEvents> {
         this.stopHeartbeat();
         this.rejectPendingRequests(new Error(`Connection closed: ${code}`));
         this.emit("disconnected", code, reasonStr);
-        this.scheduleReconnect();
+        if (!this.stopped) this.scheduleReconnect();
       });
 
       this.ws.on("error", (error) => {
@@ -137,10 +150,15 @@ export class Client extends EventEmitter<ClientEvents> {
         "error",
         error instanceof Error ? error : new Error(String(error)),
       );
+      if (!this.stopped) this.scheduleReconnect();
     }
   }
 
   async send(message: Message) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      throw new Error("Not connected");
+    }
+
     const reqId = this.getRequestId();
     const path = (message.constructor as any)
       .getTypeUrl("")
@@ -165,9 +183,15 @@ export class Client extends EventEmitter<ClientEvents> {
       reject = rej;
     });
 
-    this.pendingRequests.set(reqId, { resolve, reject });
+    const timeoutId = setTimeout(() => {
+      if (this.pendingRequests.delete(reqId)) {
+        reject(new Error(`Request ${packetName} timed out`) as any);
+      }
+    }, this.options.requestTimeout);
+
+    this.pendingRequests.set(reqId, { resolve, reject, timeoutId });
     if (this.options.debug) console.debug("~>", message);
-    this.ws?.send(buf);
+    this.ws.send(buf);
 
     return promise;
   }
@@ -261,7 +285,9 @@ export class Client extends EventEmitter<ClientEvents> {
           this.handleAuthenticated(res);
         })
         .catch((error) => {
+          console.error("Authentication failed, reconnecting:", error);
           this.emit("authError", error);
+          this.ws?.close();
         });
     }
   }
@@ -322,6 +348,8 @@ export class Client extends EventEmitter<ClientEvents> {
   }
 
   disconnect(): void {
+    this.stopped = true;
+
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
     }

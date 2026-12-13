@@ -116,11 +116,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const args = msg.split(" ").slice(1);
     console.log("Command received:", command, args);
 
-    if (command) {
-      const cmd = commands.get(command);
-      if (cmd) {
-        cmd.execute(bot, messageCreated.message, args);
-      }
+    const cmd = command ? commands.get(command) : undefined;
+    if (cmd) {
+      Promise.resolve()
+        .then(() => cmd.execute(bot, messageCreated.message, args))
+        .catch((err) => {
+          console.error(`Command "${cmd.name}" failed:`, err);
+          bot.reply(messageCreated.message, "Something went wrong running that command.").catch(() => {});
+        });
     }
   });
 
@@ -132,12 +135,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     });
   });
 
-  bot.on("ready", () => {
+  // "ready" fires again after every reconnect, so only start the updater once
+  bot.once("ready", () => {
     const communityId = BigInt(process.env.STATUS_COMMUNITY_ID ?? "0");
     const channelId = BigInt(process.env.STATUS_CHANNEL_ID ?? "0");
     if (communityId && channelId) {
       startServerCountUpdater(bot, communityId, channelId);
     }
+  });
+
+  process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection:", reason);
   });
 
   process.on("SIGINT", () => {

@@ -9,5 +9,5 @@ export interface Command {
     bot: Pridebot,
     message: osmium.client.types.Message,
     args: string[],
-  ): void;
+  ): void | Promise<void>;
 }

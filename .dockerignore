@@ -1,0 +1,7 @@
+node_modules
+.git
+.direnv
+.env
+dev.db
+prisma/dev.db
+data

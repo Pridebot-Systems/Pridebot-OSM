@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dbPath = path.resolve(__dirname, "..", "dev.db");
+const dbPath = process.env.DB_PATH ?? path.resolve(__dirname, "..", "dev.db");
 const adapter = new PrismaLibSql({ url: `file:${dbPath}` });
 
 export const prisma = new PrismaClient({ adapter });

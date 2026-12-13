@@ -1,6 +1,7 @@
 import type { Command } from "../types";
 import { osmium } from "../../proto";
 import { prisma } from "../../db";
+import { requireManageRoles } from "../../permissions";
 import { ROLE_DEFINITIONS, type RoleCategory } from "./roles";
 import { applyGlobalRolesToNewServer } from "../../globalSync";
 
@@ -27,6 +28,7 @@ export const rolesetup: Command = {
       await bot.reply(message, "This command can only be used in a server.");
       return;
     }
+    if (!(await requireManageRoles(bot, message, communityId))) return;
 
     const communityIdStr = communityId.toString();
     const categories: RoleCategory[] =

@@ -1,0 +1,52 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Tracks which communities have role setup completed
+model Guild {
+  /// Osmium community ID stored as string (bigint safe)
+  communityId String  @id
+  pronouns    Boolean @default(false)
+  gender      Boolean @default(false)
+  sexuality   Boolean @default(false)
+  roles       GuildRole[]
+}
+
+/// Maps created Osmium roles to their name and category per guild
+model GuildRole {
+  id          Int    @id @default(autoincrement())
+  communityId String
+  /// The Osmium role snowflake ID as string
+  roleId      String
+  name        String
+  /// "pronoun" | "gender" | "sexuality"
+  category    String
+  guild       Guild  @relation(fields: [communityId], references: [communityId])
+
+  @@unique([communityId, roleId])
+}
+
+/// Tracks individual user role selections per guild
+model UserRole {
+  id          Int    @id @default(autoincrement())
+  userId      String
+  communityId String
+  roleName    String
+  category    String
+
+  @@unique([userId, communityId, roleName])
+}
+
+/// Tracks per-user global sync toggle (default false)
+model UserGlobal {
+  userId  String  @id
+  enabled Boolean @default(false)
+}
