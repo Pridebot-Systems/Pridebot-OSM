@@ -1,43 +1,49 @@
 import type { Command } from "../types";
 import { commands } from "../index";
+import { RichText } from "../../richText";
+import { GITHUB, PREMIUM, SUPPORT_SERVER } from "../../links";
 
-const HELP_TEXT = [
-  "Pridebot Commands",
-  "",
-  "Fun",
-  "  !gaydar  !bidar  !lesdar  !transdar  !queerdar",
-  "  !match  !nametester  !pronountester",
-  "",
-  "Roles",
-  "  !rolesetup  !rolegive  !roleremove  !roleremoveall",
-  "  !roleglobal  !rolelist  !roledelete",
-  "",
-  "Support",
-  "  !comingout  !mentalhealth  !transresources",
-  "",
-  "Tools",
-  "  !help  !invite  !ping",
-  "",
-  "Use !help <command> for details on a specific command.",
-  "Support server: https://osm.pm/i/JFfIIoNjbXK5x2D9",
-  "GitHub: https://github.com/Pridebot-Systems/Pridebot-OSM",
-].join("\n");
+const CATEGORIES: Array<[string, string[]]> = [
+  ["Fun", ["gaydar", "bidar", "lesdar", "transdar", "queerdar", "match", "nametester", "pronountester"]],
+  ["Learn", ["term", "flag"]],
+  ["Roles", ["rolesetup", "rolegive", "roleremove", "roleremoveall", "roleglobal", "rolelist", "roledelete"]],
+  ["Support", ["comingout", "mentalhealth", "transresources"]],
+  ["Tools", ["help", "invite", "ping"]],
+];
 
 export const help: Command = {
   name: "help",
   description: "Shows a list of commands, or info about a specific command.",
   usage: "!help [command]",
-  execute(bot, message, args) {
-    const query = args[0];
+  async execute(bot, message, args) {
+    const query = args[0]?.replace(/^!/, "").toLowerCase();
     if (query) {
-      const cmd = commands.get(query.toLowerCase());
-      if (cmd) {
-        bot.reply(message, `${cmd.name} - ${cmd.description}\nUsage: ${cmd.usage}`);
-      } else {
-        bot.reply(message, `Unknown command: ${query}`);
+      const cmd = commands.get(query);
+      if (!cmd) {
+        await bot.reply(message, `Unknown command: ${query}. Use !help to see all commands.`);
+        return;
       }
+      const msg = new RichText()
+        .bold(`!${cmd.name}`).nl()
+        .text(cmd.description).nl(2)
+        .text("Usage: ").code(cmd.usage)
+        .build();
+      await bot.reply(message, msg);
       return;
     }
-    bot.reply(message, HELP_TEXT);
+
+    const msg = new RichText().bold("Pridebot Commands").nl(2);
+    for (const [category, names] of CATEGORIES) {
+      msg.heading(category);
+      names.forEach((name, i) => {
+        if (i > 0) msg.text("  ");
+        msg.code(`!${name}`);
+      });
+      msg.nl(2);
+    }
+    msg
+      .text("Use ").code("!help <command>").text(" for details on a command.")
+      .buttons(SUPPORT_SERVER, GITHUB, PREMIUM);
+    await bot.reply(message, msg.build());
   },
 };

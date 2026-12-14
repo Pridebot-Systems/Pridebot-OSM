@@ -5,6 +5,7 @@ import { commands } from "./commands";
 import { startServerCountUpdater } from "./Events/serverupdate";
 import { applyGlobalRolesToUser } from "./globalSync";
 import dotenv from "dotenv";
+import { buttonsAsLinks, type RichMessage } from "./richText";
 
 interface BotEvents {
   connected: [];
@@ -32,7 +33,7 @@ export class Pridebot extends EventEmitter<BotEvents> {
     });
 
     this.client.on("ready", (user) => {
-      console.log(`Ready! Authenticated as ${user.username}`);
+      console.log(`Ready! Authenticated as ${user.username} (bot account: ${user.bot})`);
       this.emit("ready", user);
     });
 
@@ -56,15 +57,46 @@ export class Pridebot extends EventEmitter<BotEvents> {
     });
   }
 
+  buttonsSupported = true;
+
   async reply(
     message: osmium.client.types.Message,
-    content: string,
+    content: string | RichMessage,
+    media?: osmium.client.media.IMediaRef[],
   ): Promise<osmium.client.core.RPCResult> {
-    const msg = osmium.client.messages.SendMessage.create({
-      message: content,
-      chatRef: message.chatRef,
-    });
-    return await this.client.send(msg);
+    let rich = typeof content === "string" ? undefined : content;
+    if (rich?.buttons && !this.buttonsSupported) rich = buttonsAsLinks(rich);
+
+    const send = (r: RichMessage | undefined) =>
+      this.client.send(
+        osmium.client.messages.SendMessage.create({
+          message: r ? r.text : (content as string),
+          chatRef: message.chatRef,
+          entities: r?.entities ?? [],
+          media: media ?? [],
+          suppressEmbeds: !!r?.entities.some((e) => e.textUrl),
+          botInfo: r?.buttons
+            ? {
+                buttons: {
+                  rows: r.buttons.map((row) => ({
+                    buttons: row.map((b) => ({ label: b.label, url: { url: b.url } })),
+                  })),
+                },
+              }
+            : undefined,
+        }),
+      );
+
+    try {
+      return await send(rich);
+    } catch (err: any) {
+      if (rich?.buttons && String(err?.errorMessage).includes("bot_info")) {
+        console.warn("Buttons rejected by server, falling back to links:", err.errorMessage);
+        this.buttonsSupported = false;
+        return await send(buttonsAsLinks(rich));
+      }
+      throw err;
+    }
   }
 
   async editMessage(

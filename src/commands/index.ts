@@ -10,6 +10,8 @@ import { queerdar } from "./fun/queerdar";
 import { match } from "./fun/match";
 import { nametester } from "./fun/nametester";
 import { pronountester } from "./fun/pronountester";
+import { term } from "./learn/term";
+import { flag } from "./learn/flag";
 import { rolesetup } from "./roles/rolesetup";
 import { rolegive } from "./roles/rolegive";
 import { roleremove } from "./roles/roleremove";
@@ -35,6 +37,8 @@ for (const cmd of [
   match,
   nametester,
   pronountester,
+  term,
+  flag,
   rolesetup,
   rolegive,
   roleremove,
